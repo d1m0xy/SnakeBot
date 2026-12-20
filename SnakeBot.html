@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Змейка</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%;
+    background: #1a1a2e; color: #eee;
+    font-family: system-ui, sans-serif;
+    touch-action: none; overflow: hidden;
+  }
+  body {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 8px; padding: 8px;
+  }
+  #hud {
+    display: flex; gap: 14px; font-size: 15px;
+    align-items: center; flex-wrap: wrap; justify-content: center;
+  }
+  #hud b { color: #4ade80; }
+  #lives { color: #ef4444; letter-spacing: 1px; }
+  #level { color: #fbbf24; font-weight: bold; }
+
+  #ctrlPanel {
+    display: flex; gap: 8px; align-items: center;
+    background: #24243e; border-radius: 12px;
+    padding: 6px 12px; flex-wrap: wrap; justify-content: center;
+  }
+  #ctrlPanel button {
+    background: #3a3a5c; color: #eee; border: none;
+    border-radius: 8px; padding: 6px 12px; font-size: 12px;
+    cursor: pointer; transition: background .15s; font-weight: bold;
+  }
+  #ctrlPanel button:hover { background: #4ade80; color: #111; }
+  #ctrlPanel .level-btn { background: #3a3a5c; }
+  #ctrlPanel .level-btn:hover { background: #fbbf24; color: #111; }
+  #ctrlPanel .restart-btn { background: #5c3a3a; }
+  #ctrlPanel .restart-btn:hover { background: #ef4444; color: #fff; }
+  #ctrlPanel .reset-all-btn { background: #7c2d12; }
+  #ctrlPanel .reset-all-btn:hover { background: #ef4444; color: #fff; }
+
+  #speedPanel {
+    display: flex; align-items: center; gap: 10px;
+    background: #24243e; border-radius: 12px;
+    padding: 6px 12px; font-size: 13px;
+    flex-wrap: wrap; justify-content: center;
+  }
+  #speedPanel label { opacity: .7; }
+  #speedRange {
+    width: 120px; accent-color: #4ade80; cursor: pointer; touch-action: auto;
+  }
+  #speedValue { min-width: 60px; text-align: center; color: #4ade80; font-weight: bold; }
+  .presets { display: flex; gap: 5px; }
+  .presets button {
+    background: #3a3a5c; color: #eee; border: none;
+    border-radius: 8px; padding: 4px 8px; font-size: 12px;
+    cursor: pointer; transition: background .15s;
+  }
+  .presets button:hover { background: #4ade80; color: #111; }
+  .presets button.active { background: #4ade80; color: #111; font-weight: bold; }
+
+  #bgPanel {
+    display: flex; align-items: center; gap: 8px;
+    background: #24243e; border-radius: 12px;
+    padding: 6px 12px; font-size: 12px;
+    flex-wrap: wrap; justify-content: center;
+  }
+  #bgPanel input[type="file"] { display: none; }
+  #bgPanel .file-btn {
+    background: #3a3a5c; color: #eee; border: none;
+    border-radius: 8px; padding: 5px 10px; font-size: 12px;
+    cursor: pointer; transition: background .15s;
+  }
+  #bgPanel .file-btn:hover { background: #4ade80; color: #111; }
+  #bgPanel .clear-btn {
+    background: #5c3a3a; color: #eee; border: none;
+    border-radius: 8px; padding: 5px 8px; font-size: 12px;
+    cursor: pointer; transition: background .15s;
+  }
+  #bgPanel .clear-btn:hover { background: #ef4444; color: #111; }
+  #revealInfo { color: #4ade80; font-weight: bold; }
+  #queueInfo { opacity: .6; }
+
+  .wrap { position: relative; }
+  canvas {
+    border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.6);
+    display: block; max-width: 95vw; max-height: 95vw;
+  }
+
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(10,10,20,.9);
+    border-radius: 12px; gap: 8px; text-align: center; padding: 16px;
+    pointer-events: none;
+  }
+  .overlay h2 { margin: 0; color: #4ade80; font-size: 22px; }
+  .overlay p { margin: 2px 0; font-size: 14px; }
+  .hidden { display: none; }
+  .hint { opacity: .6; font-size: 13px; }
+
+  #dpad {
+    display: none;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(3, 56px);
+    gap: 6px; touch-action: none;
+  }
+  #dpad button {
+    background: #24243e; border: 2px solid #3a3a5c; color: #4ade80;
+    font-size: 22px; border-radius: 12px; cursor: pointer; user-select: none;
+    transition: background .1s, transform .05s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #dpad button:active { background: #3a3a5c; transform: scale(0.94); }
+  #dpad .empty { visibility: hidden; }
+
+  @media (hover: none) and (pointer: coarse) { #dpad { display: grid; } }
+  body.touch #dpad { display: grid; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div>Уровень: <b id="level">1</b></div>
+  <div>Счёт: <b id="score">0</b></div>
+  <div>Рекорд: <b id="best">0</b></div>
+  <div>Жизни: <b id="lives">❤❤❤❤❤❤❤❤❤❤</b></div>
+</div>
+
+<div id="ctrlPanel">
+  <button id="restartBtn" class="restart-btn">🔄 Рестарт</button>
+  <button id="levelRestartBtn" class="level-btn">🏁 Уровень</button>
+  <button id="resetAllBtn" class="reset-all-btn">🗑️ Сброс</button>
+</div>
+
+<div id="speedPanel">
+  <label for="speedRange">Скорость:</label>
+  <input id="speedRange" type="range" min="1" max="10" step="1" value="5">
+  <span id="speedValue">5 · 300мс</span>
+  <div class="presets">
+    <button data-speed="2">🐢</button>
+    <button data-speed="5">🚶</button>
+    <button data-speed="8">🏃</button>
+    <button data-speed="10">🚀</button>
+  </div>
+</div>
+
+<div id="bgPanel">
+  <label class="file-btn" for="bgFile">🖼️ Выбрать картинки</label>
+  <input id="bgFile" type="file" accept="image/*" multiple>
+  <button class="clear-btn" id="bgClear">✖ Сбросить</button>
+  <span id="revealInfo">—</span>
+  <span id="queueInfo">—</span>
+</div>
+
+<div class="wrap">
+  <canvas id="game" width="400" height="400"></canvas>
+  <div id="overlay" class="overlay">
+    <h2>Змейка</h2>
+    <p>Стрелки / WASD / свайпы / D-pad</p>
+    <p class="hint">Нажмите стрелку или свайпните, чтобы начать</p>
+  </div>
+</div>
+
+<div id="dpad" aria-label="Управление">
+  <span class="empty"></span>
+  <button data-dir="up">▲</button>
+  <span class="empty"></span>
+  <button data-dir="left">◀</button>
+  <span class="empty"></span>
+  <button data-dir="right">▶</button>
+  <span class="empty"></span>
+  <button data-dir="down">▼</button>
+  <span class="empty"></span>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const CONFIG = {
+    grid: 20,
+    speedMin: 1, speedMax: 10,
+    tickSlow: 480, tickFast: 40,
+    wrapWalls: true,
+    bonusChance: 0.15,
+    bonusPoints: 5,
+    swipeThreshold: 24,
+    showDpad: 'auto',
+    pointsBySpeed: true,
+    bumpsEnabled: true,
+    bgRevealEnabled: true,
+    maxLives: 10,
+    lifeChance: 0.10,
+    growEvery: 2,
+    minLenAfterDeath: 3,
+    speedUpPerLevel: 1,
+    avoidRevealedFood: true,
+    revealOnTailPass: true,
+    pauseOnHide: true,
+    resumeOnAnyInput: true,
+    saveGame: true,
+    cycleImages: true,
+    shuffleImages: false,
+  };
+
+  const SAVE_KEY = 'snake_save_v4';
+  const BEST_KEY = 'snake_best';
+  const SPEED_KEY = 'snake_speed';
+  const IMG_DB = 'snake_imgs';
+  const IMG_STORE = 'imgs';
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+  function levelToTick(level) {
+    const l = Math.max(CONFIG.speedMin, Math.min(CONFIG.speedMax, level));
+    const t = (l - CONFIG.speedMin) / (CONFIG.speedMax - CONFIG.speedMin);
+    return Math.round(CONFIG.tickSlow - (CONFIG.tickSlow - CONFIG.tickFast) * Math.pow(t, 1.6));
+  }
+  function levelToLabel(level) {
+    const labels = ['🐌','🐢','🐢','🚶','🚶','🏃','🏃','⚡','⚡','🚀'];
+    return labels[Math.max(0, Math.min(9, level - 1))] || '';
+  }
+
+  // ─── IndexedDB ───
+  let dbPromise = null;
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      try {
+        const req = indexedDB.open(IMG_DB, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IMG_STORE)) {
+            db.createObjectStore(IMG_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      } catch (e) { reject(e); }
+    });
+    return dbPromise;
+  }
+  async function dbPut(key, value) {
+    try {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IMG_STORE, 'readwrite');
+        tx.objectStore(IMG_STORE).put(value, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { return false; }
+  }
+  async function dbGet(key) {
+    try {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IMG_STORE, 'readonly');
+        const req = tx.objectStore(IMG_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function dbClear() {
+    try {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(IMG_STORE, 'readwrite');
+        tx.objectStore(IMG_STORE).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { return false; }
+  }
+
+  // ─── DOM ───
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const levelEl = document.getElementById('level');
+  const scoreEl = document.getElementById('score');
+  const bestEl  = document.getElementById('best');
+  const livesEl = document.getElementById('lives');
+  const overlay = document.getElementById('overlay');
+  const dpad    = document.getElementById('dpad');
+  const speedRange = document.getElementById('speedRange');
+  const speedValue = document.getElementById('speedValue');
+  const presetBtns = document.querySelectorAll('.presets button');
+  const bgFile    = document.getElementById('bgFile');
+  const bgClear   = document.getElementById('bgClear');
+  const revealInfo = document.getElementById('revealInfo');
+  const queueInfo  = document.getElementById('queueInfo');
+  const restartBtn = document.getElementById('restartBtn');
+  const levelRestartBtn = document.getElementById('levelRestartBtn');
+  const resetAllBtn = document.getElementById('resetAllBtn');
+
+  if (CONFIG.showDpad === true || (CONFIG.showDpad === 'auto' && isTouch)) {
+    dpad.style.display = 'grid';
+  }
+  if (isTouch) document.body.classList.add('touch');
+
+  const N = CONFIG.grid;
+  const CELL = canvas.width / N;
+
+  // ─── СОСТОЯНИЕ ───
+  let gameLevel = 1;
+  let speedLevel = +(localStorage.getItem(SPEED_KEY) || 5);
+  speedLevel = Math.max(CONFIG.speedMin, Math.min(CONFIG.speedMax, speedLevel));
+  let baseTick = levelToTick(speedLevel);
+
+  let snake, dir, nextDir, food, bonus, bonusTtl, foodIsLife;
+  let score, best, lives, eatStreak, running, paused, timer;
+  let bumps = [];
+
+  let bgImage = null;
+  let revealed = new Set();
+  let revealedCount = 0;
+  let levelAdvancing = false;
+  let imageQueue = [];
+  let allImages = [];
+  let foodMarks = [];
+  let bgId = null;
+  let queueIds = [];
+  let allIds = [];
+  let imgIdSeq = 0;
+
+  best = +(localStorage.getItem(BEST_KEY) || 0);
+  bestEl.textContent = best;
+
+  function updateSpeedUI() {
+    speedRange.value = speedLevel;
+    speedValue.textContent = `${speedLevel} · ${levelToTick(speedLevel)}мс`;
+    presetBtns.forEach(b => b.classList.toggle('active', +b.dataset.speed === speedLevel));
+  }
+
+  function applySpeed(newLevel) {
+    speedLevel = Math.max(CONFIG.speedMin, Math.min(CONFIG.speedMax, newLevel));
+    try { localStorage.setItem(SPEED_KEY, speedLevel); } catch (e) {}
+    baseTick = levelToTick(speedLevel);
+    updateSpeedUI();
+    if (running && !paused) {
+      clearInterval(timer);
+      timer = setInterval(step, baseTick);
+    }
+    saveGame();
+  }
+
+  speedRange.addEventListener('input', () => applySpeed(+speedRange.value));
+  presetBtns.forEach(b => b.addEventListener('click', () => applySpeed(+b.dataset.speed)));
+
+  // ─── ЗАГРУЗКА КАРТИНОК ───
+  bgFile.addEventListener('change', e => {
+    const files = e.target.files;
+    if (!files || !files.length) return;
+    let loaded = 0;
+    const total = files.length;
+    const newImages = [];
+    const newDataUrls = [];
+
+    Array.from(files).forEach((file, i) => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = async () => {
+          newImages[i] = img;
+          newDataUrls[i] = ev.target.result;
+          loaded++;
+          if (loaded === total) {
+            const arr = newImages.filter(Boolean);
+            const urls = newDataUrls.filter(Boolean);
+            if (CONFIG.shuffleImages) {
+              for (let k = arr.length - 1; k > 0; k--) {
+                const j = (Math.random() * (k + 1)) | 0;
+                [arr[k], arr[j]] = [arr[j], arr[k]];
+                [urls[k], urls[j]] = [urls[j], urls[k]];
+              }
+            }
+            for (let k = 0; k < arr.length; k++) {
+              const id = 'img_' + (++imgIdSeq) + '_' + Date.now();
+              await dbPut(id, urls[k]);
+              allIds.push(id);
+              queueIds.push(id);
+              allImages.push(arr[k]);
+              imageQueue.push(arr[k]);
+            }
+            if (!bgImage && imageQueue.length > 0) {
+              bgImage = imageQueue.shift();
+              bgId = queueIds.shift();
+              revealed = new Set();
+              revealedCount = 0;
+              updateRevealInfo();
+              draw();
+            }
+            updateQueueInfo();
+            saveGame();
+          }
+        };
+        img.onerror = () => {
+          loaded++;
+          if (loaded === total) {
+            const arr = newImages.filter(Boolean);
+            const urls = newDataUrls.filter(Boolean);
+            if (arr.length) {
+              for (let k = 0; k < arr.length; k++) {
+                const id = 'img_' + (++imgIdSeq) + '_' + Date.now();
+                dbPut(id, urls[k]);
+                allIds.push(id);
+                queueIds.push(id);
+                allImages.push(arr[k]);
+                imageQueue.push(arr[k]);
+              }
+              if (!bgImage && imageQueue.length > 0) {
+                bgImage = imageQueue.shift();
+                bgId = queueIds.shift();
+                revealed = new Set();
+                revealedCount = 0;
+                updateRevealInfo();
+                draw();
+              }
+              updateQueueInfo();
+              saveGame();
+            }
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    bgFile.value = '';
+  });
+
+  bgClear.addEventListener('click', () => {
+    bgImage = null;
+    bgId = null;
+    imageQueue = [];
+    allImages = [];
+    queueIds = [];
+    allIds = [];
+    revealed = new Set();
+    revealedCount = 0;
+    updateRevealInfo();
+    updateQueueInfo();
+    draw();
+    saveGame();
+  });
+
+  function updateRevealInfo() {
+    if (!bgImage) {
+      if (revealedCount > 0) revealInfo.textContent = `${revealedCount} / ${N*N}`;
+      else revealInfo.textContent = '—';
+      return;
+    }
+    revealInfo.textContent = `${revealedCount} / ${N*N}`;
+  }
+
+  function updateQueueInfo() {
+    if (allIds.length === 0) { queueInfo.textContent = '—'; return; }
+    queueInfo.textContent = `📚 ${queueIds.length}/${allIds.length}`;
+  }
+
+  function nextImage() {
+    if (allIds.length === 0) return null;
+    if (queueIds.length > 0) {
+      const id = queueIds.shift();
+      const idx = allIds.indexOf(id);
+      return { id, img: idx >= 0 ? allImages[idx] : null };
+    }
+    if (CONFIG.cycleImages) {
+      queueIds = allIds.slice();
+      if (CONFIG.shuffleImages) {
+        for (let k = queueIds.length - 1; k > 0; k--) {
+          const j = (Math.random() * (k + 1)) | 0;
+          [queueIds[k], queueIds[j]] = [queueIds[j], queueIds[k]];
+        }
+      }
+      updateQueueInfo();
+      const id = queueIds.shift();
+      const idx = allIds.indexOf(id);
+      return { id, img: idx >= 0 ? allImages[idx] : null };
+    }
+    return null;
+  }
+
+  function revealCell(cx, cy) {
+    if (!CONFIG.bgRevealEnabled) return;
+    const idx = cy * N + cx;
+    if (revealed.has(idx)) return;
+    revealed.add(idx);
+    revealedCount++;
+    updateRevealInfo();
+    if (bgImage && revealedCount >= N * N && !levelAdvancing) {
+      advanceLevel();
+    }
+    draw();
+  }
+
+  function updateLivesUI() {
+    const full = Math.max(0, lives);
+    livesEl.textContent = '❤'.repeat(full) + '·'.repeat(CONFIG.maxLives - full);
+  }
+
+  // ─── Оверлеи ───
+  function showRestoreOverlay() {
+    hideRestoreOverlay();
+    const ov = document.createElement('div');
+    ov.className = 'snake-restore-ov';
+    ov.style.cssText = `
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:8px;
+      background:rgba(10,10,20,.88); border-radius:12px;
+      text-align:center; padding:14px; font-size:13px;
+      pointer-events:none;
+    `;
+    ov.innerHTML = `<div style="font-size:22px">💾</div>
+      <b style="color:#4ade80">Игра восстановлена</b>
+      <div style="opacity:.7">Ур.${gameLevel} · Счёт ${score}</div>
+      <div style="opacity:.6;font-size:11px">Нажмите любую кнопку, чтобы продолжить</div>`;
+    canvas.parentElement.appendChild(ov);
+  }
+
+  function hideRestoreOverlay() {
+    const ov = canvas.parentElement.querySelector('.snake-restore-ov');
+    if (ov) ov.remove();
+  }
+
+  // ─── ПЕРЕХОД НА УРОВЕНЬ ───
+  function advanceLevel() {
+    levelAdvancing = true;
+    clearInterval(timer);
+    running = false;
+
+    const hasNext = queueIds.length > 0 || (CONFIG.cycleImages && allIds.length > 0);
+    const nextLabel = queueIds.length > 0
+      ? `🖼️ Следующая картинка (осталось ${queueIds.length})`
+      : (CONFIG.cycleImages && allIds.length > 0
+          ? `🖼️ Цикл: картинка 1 из ${allIds.length}`
+          : '🖼️ Картинка будет скрыта заново');
+
+    const ov = document.createElement('div');
+    ov.style.cssText = `
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:8px;
+      background:rgba(10,10,20,.92); border-radius:12px;
+      text-align:center; padding:14px; font-size:13px;
+    `;
+    ov.innerHTML = `<div style="font-size:22px">🎉</div>
+      <b style="color:#4ade80">Уровень ${gameLevel} пройден!</b>
+      <div style="opacity:.7">Следующий: <b>${gameLevel+1}</b></div>
+      <div style="opacity:.6;font-size:11px">${nextLabel}</div>
+      <button id="snake-next-btn" style="padding:10px 20px;font-size:14px;border-radius:10px;border:none;background:#4ade80;color:#111;font-weight:bold;cursor:pointer">Продолжить →</button>`;
+    canvas.parentElement.appendChild(ov);
+
+    ov.querySelector('#snake-next-btn').onclick = async () => {
+      ov.remove();
+      levelAdvancing = false;
+      gameLevel++;
+      levelEl.textContent = gameLevel;
+      applySpeed(speedLevel + CONFIG.speedUpPerLevel);
+
+      const next = nextImage();
+      if (next) {
+        bgId = next.id;
+        bgImage = next.img;
+        if (!bgImage && bgId) {
+          const dataUrl = await dbGet(bgId);
+          if (dataUrl) {
+            const img = new Image();
+            img.onload = () => { bgImage = img; draw(); };
+            img.src = dataUrl;
+          }
+        }
+      }
+      updateQueueInfo();
+
+      revealed = new Set();
+      revealedCount = 0;
+      foodMarks = [];
+      updateRevealInfo();
+
+      lives = CONFIG.maxLives;
+      updateLivesUI();
+      eatStreak = 0;
+      resetBoardOnly();
+      running = true;
+      timer = setInterval(step, baseTick);
+      saveGame();
+      draw();
+    };
+  }
+
+  function resetBoardOnly() {
+    snake = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+    dir = {x:1,y:0}; nextDir = {...dir};
+    bumps = [];
+    foodMarks = [];
+    bonus = null; bonusTtl = 0;
+    paused = false;
+    baseTick = levelToTick(speedLevel);
+    spawnFood();
+  }
+
+  function reset() {
+    hideRestoreOverlay();
+    snake = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+    dir = {x:1,y:0}; nextDir = {...dir};
+    score = 0; scoreEl.textContent = 0;
+    lives = CONFIG.maxLives;
+    updateLivesUI();
+    eatStreak = 0;
+    bonus = null; bonusTtl = 0;
+    baseTick = levelToTick(speedLevel);
+    paused = false; running = false;
+    bumps = [];
+    foodMarks = [];
+    levelAdvancing = false;
+    gameLevel = 1;
+    levelEl.textContent = 1;
+    spawnFood();
+    clearInterval(timer);
+    clearSave();
+    draw();
+    overlay.innerHTML = `<h2>Змейка</h2>
+      <p>Стрелки / WASD / свайпы / D-pad</p>
+      <p class="hint">Нажмите стрелку или свайпните, чтобы начать</p>`;
+    overlay.classList.remove('hidden');
+  }
+
+  function restartLevel() {
+    hideRestoreOverlay();
+    clearInterval(timer);
+    running = false;
+    paused = false;
+    levelAdvancing = false;
+
+    lives = CONFIG.maxLives;
+    updateLivesUI();
+    eatStreak = 0;
+    bumps = [];
+    foodMarks = [];
+    revealed = new Set();
+    revealedCount = 0;
+    updateRevealInfo();
+
+    speedLevel = Math.max(CONFIG.speedMin, Math.min(CONFIG.speedMax, gameLevel));
+    baseTick = levelToTick(speedLevel);
+    updateSpeedUI();
+
+    resetBoardOnly();
+    draw();
+    saveGame();
+    overlay.innerHTML = `<h2>Уровень ${gameLevel}</h2>
+      <p>Рестарт уровня</p>
+      <p class="hint">Нажмите стрелку или свайпните, чтобы начать</p>`;
+    overlay.classList.remove('hidden');
+  }
+
+  async function resetAllData() {
+    const ok = confirm(
+      '🗑️ Сбросить ВСЕ данные игры?\n\n' +
+      '• Текущий прогресс (змея, счёт, жизни)\n' +
+      '• Рекорд\n' +
+      '• Сохранённую скорость\n' +
+      '• Картинки и очередь\n' +
+      '• Открытые клетки\n\n' +
+      'Это действие нельзя отменить.'
+    );
+    if (!ok) return;
+
+    hideRestoreOverlay();
+    clearInterval(timer);
+    running = false;
+    paused = false;
+    levelAdvancing = false;
+
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(BEST_KEY);
+      localStorage.removeItem(SPEED_KEY);
+    } catch (e) {}
+    await dbClear();
+
+    gameLevel = 1;
+    speedLevel = 5;
+    baseTick = levelToTick(speedLevel);
+    levelEl.textContent = 1;
+
+    score = 0; scoreEl.textContent = 0;
+    best = 0; bestEl.textContent = 0;
+    lives = CONFIG.maxLives;
+    updateLivesUI();
+    eatStreak = 0;
+
+    bumps = [];
+    foodMarks = [];
+    bonus = null; bonusTtl = 0;
+
+    bgImage = null;
+    bgId = null;
+    imageQueue = [];
+    allImages = [];
+    queueIds = [];
+    allIds = [];
+    revealed = new Set();
+    revealedCount = 0;
+
+    updateSpeedUI();
+    updateRevealInfo();
+    updateQueueInfo();
+    bgFile.value = '';
+
+    resetBoardOnly();
+    draw();
+    saveGame();
+  }
+
+  function randCell() { return { x:(Math.random()*N)|0, y:(Math.random()*N)|0 }; }
+  function occupied(p) {
+    return snake.some(s=>s.x===p.x&&s.y===p.y) ||
+           (food&&food.x===p.x&&food.y===p.y) ||
+           (bonus&&bonus.x===p.x&&bonus.y===p.y);
+  }
+  function isRevealed(p) { return revealed.has(p.y * N + p.x); }
+  function isMarked(p) { return foodMarks.some(m => m.x===p.x && m.y===p.y); }
+
+  function spawnFood() {
+    let p, tries = 0;
+    do {
+      p = randCell();
+      tries++;
+    } while (
+      (occupied(p) ||
+       (CONFIG.avoidRevealedFood && isRevealed(p)) ||
+       isMarked(p)) &&
+      tries < 500
+    );
+    food = p;
+
+    foodIsLife = Math.random() < CONFIG.lifeChance && lives < CONFIG.maxLives;
+    if (lives >= CONFIG.maxLives) foodIsLife = false;
+
+    if (Math.random() < CONFIG.bonusChance && !bonus) {
+      let bp, bTries = 0;
+      do {
+        bp = randCell();
+        bTries++;
+      } while (
+        (occupied(bp) ||
+         (CONFIG.avoidRevealedFood && isRevealed(bp)) ||
+         isMarked(bp) ||
+         (bp.x===p.x && bp.y===p.y)) &&
+        bTries < 500
+      );
+      bonus = bp;
+      bonusTtl = 50;
+    }
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    overlay.classList.add('hidden');
+    timer = setInterval(step, baseTick);
+  }
+  function restartTimer() {
+    clearInterval(timer);
+    timer = setInterval(step, baseTick);
+  }
+
+  function pointsForFood() {
+    if (!CONFIG.pointsBySpeed) return 1;
+    return 1 + Math.floor((speedLevel - 1) / 3);
+  }
+
+  function step() {
+    if (paused) return;
+    dir = nextDir;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+    if (CONFIG.wrapWalls) {
+      head.x = (head.x + N) % N;
+      head.y = (head.y + N) % N;
+    } else {
+      if (head.x<0||head.x>=N||head.y<0||head.y>=N) return handleDeath('wall');
+    }
+
+    const willEat = (head.x===food.x&&head.y===food.y);
+    const willBonus = bonus && head.x===bonus.x&&head.y===bonus.y;
+    const willGrow = (willEat && ((eatStreak + 1) % CONFIG.growEvery === 0)) || willBonus;
+
+    const bodyCheck = willGrow ? snake : snake.slice(0,-1);
+    const hitIdx = bodyCheck.findIndex(s=>s.x===head.x&&s.y===head.y);
+    if (hitIdx !== -1) return handleDeath('self', hitIdx);
+
+    const oldTail = snake[snake.length - 1];
+    const oldTailX = oldTail.x, oldTailY = oldTail.y;
+
+    snake.unshift(head);
+
+    if (willEat) {
+      if (CONFIG.revealOnTailPass) {
+        foodMarks.push({ x: food.x, y: food.y });
+      } else {
+        revealCell(food.x, food.y);
+      }
+
+      if (foodIsLife) {
+        lives = Math.min(CONFIG.maxLives, lives + 1);
+        updateLivesUI();
+        eatStreak = 0;
+      } else {
+        score += pointsForFood();
+        eatStreak++;
+        if (eatStreak % CONFIG.growEvery === 0) {
+          if (CONFIG.bumpsEnabled) bumps.push({ pos: 0, life: 1 });
+        } else {
+          snake.pop();
+          bumps.forEach(b => b.pos++);
+          const tailIndex = snake.length - 1;
+          bumps = bumps.filter(b => b.pos < tailIndex);
+        }
+      }
+      spawnFood();
+      baseTick = Math.max(levelToTick(CONFIG.speedMax), baseTick - 2);
+      restartTimer();
+    } else if (willBonus) {
+      score += CONFIG.bonusPoints;
+      bonus = null;
+      if (CONFIG.bumpsEnabled) bumps.push({ pos: 0, life: 1 });
+      for (let i=0;i<2;i++) snake.push({...snake[snake.length-1]});
+    } else {
+      snake.pop();
+      bumps.forEach(b => b.pos++);
+      const tailIndex = snake.length - 1;
+      bumps = bumps.filter(b => b.pos < tailIndex);
+    }
+
+    if (CONFIG.revealOnTailPass && (!willGrow || foodIsLife)) {
+      const markIdx = foodMarks.findIndex(m => m.x===oldTailX && m.y===oldTailY);
+      if (markIdx !== -1) {
+        revealCell(oldTailX, oldTailY);
+        foodMarks.splice(markIdx, 1);
+      }
+    }
+
+    if (bonus && --bonusTtl <= 0) bonus = null;
+    scoreEl.textContent = score;
+    draw();
+    saveGame();
+  }
+
+  function handleDeath(reason, hitIdx) {
+    lives--;
+    updateLivesUI();
+    if (lives <= 0) return gameOver();
+
+    eatStreak = 0;
+    bumps = [];
+
+    if (reason === 'self' && hitIdx > 0) {
+      const keep = Math.max(CONFIG.minLenAfterDeath, hitIdx);
+      snake.length = Math.min(snake.length, keep);
+    } else {
+      const newLen = Math.max(CONFIG.minLenAfterDeath, Math.floor(snake.length / 2));
+      snake.length = Math.min(snake.length, newLen);
+    }
+
+    const len = snake.length;
+    const mid = Math.floor(N / 2);
+    snake = [];
+    for (let i = 0; i < len; i++) {
+      snake.push({ x: mid - i, y: mid });
+    }
+    dir = {x:1,y:0};
+    nextDir = {...dir};
+
+    paused = true;
+    draw();
+    saveGame();
+    setTimeout(() => {
+      paused = false;
+      if (running) draw();
+    }, 400);
+  }
+
+  function gameOver() {
+    clearInterval(timer);
+    running = false;
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem(BEST_KEY, best); } catch (e) {}
+      bestEl.textContent = best;
+    }
+    clearSave();
+    overlay.innerHTML = `<h2>💀 Игра окончена</h2>
+      <p>Уровень: <b>${gameLevel}</b> · Счёт: <b>${score}</b></p>
+      <p>Рекорд: <b>${best}</b></p>
+      <p class="hint">Жизни закончились</p>
+      <button id="restartGameBtn" style="margin-top:8px;padding:10px 20px;font-size:16px;border-radius:10px;border:none;background:#4ade80;color:#111;font-weight:bold;cursor:pointer;pointer-events:auto">Начать заново</button>`;
+    overlay.classList.remove('hidden');
+    document.getElementById('restartGameBtn').onclick = reset;
+  }
+
+  // ─── ОТРИСОВКА ───
+  function drawBackground() {
+    const total = N * N;
+    const full = revealedCount >= total;
+
+    if (bgImage) {
+      const cw = canvas.width, ch = canvas.height;
+      const ir = bgImage.width / bgImage.height;
+      const cr = cw / ch;
+      let sx, sy, sw, sh;
+      if (ir > cr) {
+        sh = bgImage.height; sw = sh * cr;
+        sx = (bgImage.width - sw) / 2; sy = 0;
+      } else {
+        sw = bgImage.width; sh = sw / cr;
+        sx = 0; sy = (bgImage.height - sh) / 2;
+      }
+      if (full) {
+        ctx.save(); ctx.globalAlpha = 1;
+        ctx.drawImage(bgImage, sx, sy, sw, sh, 0, 0, cw, ch);
+        ctx.restore();
+      } else {
+        revealed.forEach(idx => {
+          const cx = idx % N;
+          const cy = (idx / N) | 0;
+          const px = cx * CELL, py = cy * CELL;
+          const imgX = sx + (px / cw) * sw;
+          const imgY = sy + (py / ch) * sh;
+          const imgW = (CELL / cw) * sw;
+          const imgH = (CELL / ch) * sh;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(px, py, CELL, CELL);
+          ctx.clip();
+          ctx.globalAlpha = 1;
+          ctx.drawImage(bgImage, imgX, imgY, imgW, imgH, px, py, CELL, CELL);
+          ctx.restore();
+          ctx.strokeStyle = 'rgba(74, 222, 128, .35)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + .5, py + .5, CELL - 1, CELL - 1);
+        });
+      }
+    } else if (revealedCount > 0) {
+      revealed.forEach(idx => {
+        const cx = idx % N;
+        const cy = (idx / N) | 0;
+        const px = cx * CELL, py = cy * CELL;
+        ctx.save();
+        ctx.fillStyle = 'rgba(74, 222, 128, .15)';
+        ctx.fillRect(px, py, CELL, CELL);
+        ctx.strokeStyle = 'rgba(74, 222, 128, .6)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + .5, py + .5, CELL - 1, CELL - 1);
+        ctx.restore();
+      });
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0f0f1e';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    drawBackground();
+
+    ctx.strokeStyle = 'rgba(255,255,255,.04)';
+    for (let i=1;i<N;i++) {
+      ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,canvas.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0,i*CELL); ctx.lineTo(canvas.width,i*CELL); ctx.stroke();
+    }
+
+    foodMarks.forEach(m => {
+      ctx.strokeStyle = 'rgba(251, 191, 36, .5)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(m.x*CELL+2, m.y*CELL+2, CELL-4, CELL-4);
+      ctx.setLineDash([]);
+    });
+
+    if (foodIsLife) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(food.x*CELL+CELL/2, food.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${CELL*0.7}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('❤', food.x*CELL+CELL/2, food.y*CELL+CELL/2 + 1);
+    } else {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(food.x*CELL+CELL/2, food.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    if (bonus) {
+      const blink = (bonusTtl % 10) < 5;
+      ctx.fillStyle = blink ? '#fbbf24' : '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(bonus.x*CELL+CELL/2, bonus.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#111'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('★', bonus.x*CELL+CELL/2, bonus.y*CELL+CELL/2+4);
+    }
+
+    const bumpMap = new Map();
+    if (CONFIG.bumpsEnabled) {
+      bumps.forEach(b => {
+        const cur = bumpMap.get(b.pos) || 0;
+        if (b.life > cur) bumpMap.set(b.pos, b.life);
+      });
+    }
+
+    snake.forEach((s,i) => {
+      const t = i/Math.max(snake.length-1,1);
+      const g = Math.round(200-t*90);
+      const isHead = i === 0;
+      const bump = bumpMap.get(i) || 0;
+
+      let pad = isHead ? 1 : 2;
+      pad = Math.max(0, pad - bump * 2);
+
+      let color = isHead ? '#4ade80' : `rgb(60,${g},120)`;
+      if (bump > 0 && !isHead) {
+        const r = Math.round(60 + bump * 100);
+        const gg = Math.round(g + bump * 30);
+        color = `rgb(${r},${gg},120)`;
+      }
+
+      ctx.fillStyle = color;
+      roundRect(s.x*CELL+pad, s.y*CELL+pad, CELL-pad*2, CELL-pad*2, 5);
+      ctx.fill();
+
+      if (bump > 0.3) {
+        ctx.fillStyle = `rgba(255,255,255,${bump*0.35})`;
+        roundRect(s.x*CELL+pad+2, s.y*CELL+pad+2, (CELL-pad*2)*0.4, (CELL-pad*2)*0.25, 3);
+        ctx.fill();
+      }
+    });
+
+    if (paused && running) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('⏸', canvas.width/2, canvas.height/2);
+    }
+  }
+
+  function roundRect(x,y,w,h,r) {
+    ctx.beginPath(); ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }
+
+  function setDirection(nd) {
+    if (!nd) return;
+    if (nd.x === -dir.x && nd.y === -dir.y) return;
+    nextDir = nd;
+    if (!running && !paused) start();
+  }
+
+  function resumeOnAnyInput() {
+    if (CONFIG.resumeOnAnyInput && paused && running) {
+      paused = false;
+      hideRestoreOverlay();
+      draw();
+    }
+  }
+
+  // ─── УПРАВЛЕНИЕ ───
+  const KEYS = {
+    ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1},
+    ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+    w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0},
+    ц:{x:0,y:-1}, ы:{x:0,y:1}, ф:{x:-1,y:0}, в:{x:1,y:0}
+  };
+
+  document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag==='input'||tag==='textarea'||e.target.isContentEditable) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+    if (paused && running && k!=='r' && k!=='p') {
+      resumeOnAnyInput();
+    }
+
+    if (k==='r') { reset(); return; }
+    if (k==='p' && running) { paused = !paused; draw(); saveGame(); return; }
+    if (k==='+'||k==='=') { applySpeed(speedLevel+1); return; }
+    if (k==='-'||k==='_') { applySpeed(speedLevel-1); return; }
+    const nd = KEYS[k];
+    if (!nd) return;
+    e.preventDefault();
+    setDirection(nd);
+  });
+
+  const DIR_MAP = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
+  dpad.addEventListener('pointerdown', e => {
+    const btn = e.target.closest('button[data-dir]');
+    if (!btn) return;
+    e.preventDefault();
+    resumeOnAnyInput();
+    setDirection(DIR_MAP[btn.dataset.dir]);
+  });
+
+  let touchStart = null;
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStart = { x:t.clientX, y:t.clientY };
+    resumeOnAnyInput();
+  }, { passive: true });
+  canvas.addEventListener('touchmove', e => { if (touchStart) e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchend', e => {
+    if (!touchStart) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (Math.max(ax, ay) >= CONFIG.swipeThreshold) {
+      if (ax > ay) setDirection({ x: dx>0?1:-1, y:0 });
+      else         setDirection({ x:0, y: dy>0?1:-1 });
+    }
+    touchStart = null;
+  }, { passive: true });
+
+  restartBtn.onclick = reset;
+  levelRestartBtn.onclick = restartLevel;
+  resetAllBtn.onclick = resetAllData;
+
+  if (CONFIG.pauseOnHide) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && running && !paused) {
+        paused = true;
+        draw();
+        saveGame();
+      }
+    });
+  }
+
+  // ─── СОХРАНЕНИЕ ───
+  function saveGame() {
+    if (!CONFIG.saveGame || !snake) return;
+    const data = {
+      v: 4,
+      gameLevel, speedLevel,
+      snake: snake.map(s => ({x:s.x, y:s.y})),
+      dir: {...dir}, nextDir: {...nextDir},
+      food: food ? {...food} : null,
+      foodIsLife,
+      bonus: bonus ? {...bonus} : null,
+      bonusTtl,
+      score, lives, eatStreak,
+      bumps: bumps.map(b => ({...b})),
+      foodMarks: foodMarks.map(m => ({...m})),
+      revealed: Array.from(revealed),
+      bgId, queueIds: queueIds.slice(), allIds: allIds.slice(),
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch (e) {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
+    }
+  }
+
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  }
+
+  // ─── ВОССТАНОВЛЕНИЕ ───
+  function loadGame() {
+    let d;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      d = JSON.parse(raw);
+      if (!d || !d.snake || !Array.isArray(d.snake) || !d.snake.length) return false;
+    } catch (e) {
+      clearSave();
+      return false;
+    }
+
+    try {
+      gameLevel = d.gameLevel || 1;
+      speedLevel = Math.max(CONFIG.speedMin, Math.min(CONFIG.speedMax, d.speedLevel || 5));
+      baseTick = levelToTick(speedLevel);
+      levelEl.textContent = gameLevel;
+
+      snake = d.snake.map(s => ({x:s.x, y:s.y}));
+      dir = d.dir || {x:1,y:0};
+      nextDir = d.nextDir || {...dir};
+      food = d.food || randCell();
+      foodIsLife = !!d.foodIsLife;
+      bonus = d.bonus || null;
+      bonusTtl = d.bonusTtl || 0;
+      score = d.score || 0;
+      scoreEl.textContent = score;
+      lives = d.lives != null ? d.lives : CONFIG.maxLives;
+      updateLivesUI();
+      eatStreak = d.eatStreak || 0;
+      bumps = (d.bumps || []).map(b => ({...b}));
+      foodMarks = (d.foodMarks || []).map(m => ({...m}));
+      revealed = new Set(d.revealed || []);
+      revealedCount = revealed.size;
+      updateRevealInfo();
+
+      bgId = d.bgId || null;
+      queueIds = (d.queueIds || []).slice();
+      allIds = (d.allIds || []).slice();
+
+      // ✅ Игра на паузе, но таймер запущен
+      running = true;
+      paused = true;
+
+      updateSpeedUI();
+      updateQueueInfo();
+      draw();
+      showRestoreOverlay();
+
+      // ⏱️ ЗАПУСКАЕМ ТАЙМЕР — step() будет тикать каждые baseTick мс
+      clearInterval(timer);
+      timer = setInterval(step, baseTick);
+
+      // Асинхронно подгружаем картинки из IndexedDB
+      (async () => {
+        try {
+          if (bgId) {
+            const url = await dbGet(bgId);
+            if (url) {
+              const img = new Image();
+              img.onload = () => { bgImage = img; draw(); };
+              img.src = url;
+            }
+          }
+          const queueImgs = [];
+          for (const id of queueIds) {
+            const url = await dbGet(id);
+            if (url) {
+              const img = new Image();
+              img.src = url;
+              queueImgs.push(img);
+            }
+          }
+          imageQueue = queueImgs;
+          const allImgs = [];
+          for (const id of allIds) {
+            const url = await dbGet(id);
+            if (url) {
+              const img = new Image();
+              img.src = url;
+              allImgs.push(img);
+            }
+          }
+          allImages = allImgs;
+          updateQueueInfo();
+          draw();
+        } catch (e) {}
+      })();
+
+      return true;
+    } catch (e) {
+      console.warn('snake: restore failed', e);
+      clearSave();
+      return false;
+    }
+  }
+
+  // ─── СТАРТ ───
+  updateSpeedUI();
+  updateRevealInfo();
+  updateQueueInfo();
+  updateLivesUI();
+
+  const restored = loadGame();
+  if (!restored) reset();
+
+  window.addEventListener('beforeunload', saveGame);
+  window.addEventListener('pagehide', saveGame);
+  setInterval(() => { if (running && !paused) saveGame(); }, 3000);
+})();
+</script>
+</body>
+</html>
